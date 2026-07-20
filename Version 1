@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pro Teleprompter Studio</title>
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+  :root {
+    --bg-color: #121212;
+    --text-color: #ffffff;
+    --font-size: 64px;
+    --line-height: 1.5;
+    --margin-width: 15%;
+    --scroll-y: 0px;
+    --mirror-x: 1;
+    --primary: #4CAF50;
+    --surface: #1e1e1e;
+    --surface-2: #2a2a2a;
+  }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, Roboto, Helvetica, Arial, sans-serif;
+    background: var(--surface);
+    color: #eee;
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* Floating Action Button for Menu */
+  #menuFab {
+    position: absolute;
+    top: 20px;
+    left: 20px;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: var(--surface-2);
+    color: white;
+    border: none;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    z-index: 200;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.2s;
+  }
+  #menuFab:active { transform: scale(0.9); }
+
+  /* Slide-out Drawer */
+  #controls {
+    position: absolute;
+    top: 0;
+    left: -350px;
+    width: 320px;
+    height: 100vh;
+    background: var(--surface-2);
+    padding: 80px 25px 25px 25px;
+    box-sizing: border-box;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    z-index: 150;
+    box-shadow: 4px 0 15px rgba(0,0,0,0.5);
+    transition: left 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  }
+  #controls.open { left: 0; }
+
+  #controls h2 { margin: 0 0 5px 0; font-size: 20px; }
+  .section-title { font-size: 12px; text-transform: uppercase; color: #888; letter-spacing: 1px; margin-top: 10px; border-bottom: 1px solid #444; padding-bottom: 5px; }
+
+  /* Teleprompter Display */
+  #prompter-container {
+    flex-grow: 1;
+    background-color: var(--bg-color);
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    justify-content: center;
+  }
+
+  #webcam-bg {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 100%;
+    object-fit: cover;
+    z-index: 1;
+    opacity: 0.8;
+    display: none;
+    transform: scaleX(-1); /* Mirror webcam */
+  }
+
+  #progress-bar-container {
+    position: absolute;
+    top: 0; left: 0; width: 100%; height: 6px;
+    background: rgba(255,255,255,0.1);
+    z-index: 50;
+    display: none;
+  }
+  #progress-bar { height: 100%; background: var(--primary); width: 0%; transition: width 0.1s linear; }
+  #eta-display {
+    position: absolute;
+    top: 15px; right: 20px;
+    font-size: 24px; font-weight: bold; font-variant-numeric: tabular-nums;
+    z-index: 50; display: none;
+  }
+
+  /* Focus Mode & Reading Line */
+  #text-wrapper {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    z-index: 10;
+  }
+  #text-wrapper.focus-mode {
+    mask-image: linear-gradient(to bottom, transparent 15%, black 45%, black 55%, transparent 85%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 15%, black 45%, black 55%, transparent 85%);
+  }
+
+  #reading-guide {
+    position: absolute;
+    top: 45%; left: var(--margin-width); right: var(--margin-width);
+    height: 3px; background-color: #ff3b30;
+    box-shadow: 0 0 10px rgba(255, 59, 48, 0.6);
+    border-radius: 2px; z-index: 15; pointer-events: none;
+  }
+
+  #prompter-text {
+    color: var(--text-color);
+    font-size: var(--font-size);
+    line-height: var(--line-height);
+    padding: 45vh var(--margin-width) 60vh var(--margin-width);
+    text-align: center; white-space: pre-wrap; word-wrap: break-word;
+    position: absolute; width: 100%; box-sizing: border-box; top: 0;
+    transform: translateY(var(--scroll-y)) scaleX(var(--mirror-x));
+    will-change: transform; outline: none; cursor: text;
+  }
+
+  /* UI Controls */
+  label { display: flex; flex-direction: column; font-size: 13px; gap: 8px; color: #ccc; }
+  .val-display { color: var(--primary); font-weight: bold; float: right; }
+  
+  input[type="range"] { accent-color: var(--primary); }
+  
+  .editor-box { width: 100%; height: 120px; background: var(--surface); color: #fff; border: 1px solid #444; padding: 10px; border-radius: 6px; box-sizing: border-box; font-family: inherit; overflow-y: auto; }
+  
+  .btn-group { display: flex; gap: 8px; }
+  .md-btn { flex: 1; padding: 10px; cursor: pointer; background: #444; color: white; border: none; border-radius: 20px; font-weight: 600; transition: 0.2s; display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .md-btn:active { transform: scale(0.95); }
+  .md-btn.active { background: var(--primary); }
+  .md-btn-secondary { background: #333; }
+  .md-btn-error { background: #d32f2f; }
+
+  /* Toggles */
+  .switch-container { display: flex; flex-direction: row; align-items: center; justify-content: space-between; cursor: pointer; }
+  .switch-container input { display: none; }
+  .switch-track { width: 36px; height: 20px; background: #555; border-radius: 10px; position: relative; transition: 0.2s; }
+  .switch-thumb { width: 16px; height: 16px; background: #fff; border-radius: 50%; position: absolute; top: 2px; left: 2px; transition: 0.2s; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+  .switch-container input:checked + .switch-track { background: var(--primary); }
+  .switch-container input:checked + .switch-track .switch-thumb { left: 18px; }
+
+  select, input[type="text"] { background: var(--surface); color: white; border: 1px solid #444; padding: 8px; border-radius: 4px; width: 100%; box-sizing: border-box; }
+</style>
+</head>
+<body>
+
+<button id="menuFab"><span class="material-icons">menu</span></button>
+
+<div id="controls">
+  <div class="section-title">Library</div>
+  <div class="btn-group">
+    <select id="scriptSelect"></select>
+    <button id="newScriptBtn" class="md-btn md-btn-secondary" style="flex: 0.3" title="New Script"><span class="material-icons">add</span></button>
+    <button id="delScriptBtn" class="md-btn md-btn-secondary" style="flex: 0.3" title="Delete Script"><span class="material-icons">delete</span></button>
+  </div>
+
+  <label>
+    Script Name:
+    <input type="text" id="scriptTitle" placeholder="My Video Script">
+  </label>
+
+  <label>
+    Content:
+    <div id="scriptEditor" class="editor-box" contenteditable="true"></div>
+  </label>
+
+  <div class="btn-group">
+    <button id="playBtn" class="md-btn"><span class="material-icons">play_arrow</span> Play</button>
+    <button id="pauseBtn" class="md-btn active"><span class="material-icons">pause</span> Pause</button>
+    <button id="resetBtn" class="md-btn md-btn-secondary"><span class="material-icons">replay</span></button>
+  </div>
+
+  <div class="section-title">Display</div>
+  
+  <label><div>Scroll Speed (Lines/sec): <span class="val-display" id="speedVal">2.0</span></div>
+    <input type="range" id="speed" min="0.25" max="5.0" value="2" step="0.25">
+  </label>
+  <label><div>Font Size: <span class="val-display" id="fontSizeVal">64px</span></div>
+    <input type="range" id="fontSize" min="24" max="120" value="64" step="2">
+  </label>
+  <label><div>Line Spacing: <span class="val-display" id="lineHeightVal">1.5</span></div>
+    <input type="range" id="lineHeight" min="1" max="3" value="1.5" step="0.1">
+  </label>
+  <label><div>Side Margins: <span class="val-display" id="marginVal">15%</span></div>
+    <input type="range" id="margin" min="0" max="40" value="15" step="1">
+  </label>
+
+  <div style="display: flex; gap: 15px;">
+    <label style="flex: 1;">Text Color: <input type="color" id="textColor" value="#ffffff" style="width:100%; height:30px;"></label>
+    <label style="flex: 1;">Background: <input type="color" id="bgColor" value="#121212" style="width:100%; height:30px;"></label>
+  </div>
+
+  <div class="section-title">Features</div>
+  <label class="switch-container"><span>Show Reading Line</span><input type="checkbox" id="showGuide" checked><div class="switch-track"><div class="switch-thumb"></div></div></label>
+  <label class="switch-container"><span>Mirror Mode (Glass Rigs)</span><input type="checkbox" id="mirrorMode"><div class="switch-track"><div class="switch-thumb"></div></div></label>
+  
+  <div class="section-title">Advanced</div>
+  <label class="switch-container"><span>Focus Mode</span><input type="checkbox" id="focusMode"><div class="switch-track"><div class="switch-thumb"></div></div></label>
+  <label class="switch-container"><span>Progress Bar & ETA</span><input type="checkbox" id="progressMode"><div class="switch-track"><div class="switch-thumb"></div></div></label>
+  <label class="switch-container"><span>Voice Tracking (Beta)</span><input type="checkbox" id="voiceTracking"><div class="switch-track"><div class="switch-thumb"></div></div></label>
+  
+  <label class="switch-container"><span>Webcam Recording</span><input type="checkbox" id="webcamMode"><div class="switch-track"><div class="switch-thumb"></div></div></label>
+  <div id="webcamUI" style="display: none; margin-top: 5px;">
+    <button id="recordBtn" class="md-btn md-btn-error"><span class="material-icons" id="recordIcon">fiber_manual_record</span> <span id="recordText">Record Video</span></button>
+  </div>
+
+  <label class="switch-container"><span>Audio Recording</span><input type="checkbox" id="audioMode"><div class="switch-track"><div class="switch-thumb"></div></div></label>
+  <div id="audioUI" style="display: none; margin-top: 5px;">
+    <button id="audioRecordBtn" class="md-btn md-btn-error"><span class="material-icons" id="audioRecordIcon">mic</span> <span id="audioRecordText">Record Audio</span></button>
+  </div>
+</div>
+
+<div id="prompter-container">
+  <video id="webcam-bg" autoplay muted playsinline></video>
+  <div id="progress-bar-container"><div id="progress-bar"></div></div>
+  <div id="eta-display">00:00</div>
+  
+  <div id="text-wrapper">
+    <div id="reading-guide"></div>
+    <div id="prompter-text" contenteditable="true" spellcheck="false"></div>
+  </div>
+</div>
+
+<script>
+  // DOM Elements
+  const textEl = document.getElementById('prompter-text');
+  const editorEl = document.getElementById('scriptEditor');
+  const root = document.documentElement;
+  const menuFab = document.getElementById('menuFab');
+  const controls = document.getElementById('controls');
+  const prompterContainer = document.getElementById('prompter-container');
+  
+  // State
+  let isPlaying = false;
+  let scrollPos = 0;
+  let animationFrameId;
+  let maxScroll = 0;
+  let currentScriptId = 'default';
+  
+  // Haptics Helper
+  const vibrate = (ms = 10) => {
+    if (navigator.vibrate) navigator.vibrate(ms);
+  };
+
+  // --- Auto-Save & Library Logic ---
+  const STORAGE_KEY = 'teleprompter_library_v2';
+  let library = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+    scripts: {
+      'default': { title: 'My First Script', content: 'Welcome to Pro Teleprompter Studio.\n\nTap this screen to edit directly, or open the menu to adjust settings.\n\nHappy recording!' }
+    },
+    settings: { speed: 2, fontSize: 64, lineHeight: 1.5, margin: 15, textColor: '#ffffff', bgColor: '#121212', mirrorMode: false, showGuide: true, focusMode: false, progressMode: false }
+  };
+
+  function saveLibrary() {
+    library.scripts[currentScriptId] = {
+      title: document.getElementById('scriptTitle').value,
+      content: editorEl.innerHTML
+    };
+    
+    library.settings = {
+      speed: parseFloat(document.getElementById('speed').value),
+      fontSize: parseInt(document.getElementById('fontSize').value),
+      lineHeight: parseFloat(document.getElementById('lineHeight').value),
+      margin: parseInt(document.getElementById('margin').value),
+      textColor: document.getElementById('textColor').value,
+      bgColor: document.getElementById('bgColor').value,
+      mirrorMode: document.getElementById('mirrorMode').checked,
+      showGuide: document.getElementById('showGuide').checked,
+      focusMode: document.getElementById('focusMode').checked,
+      progressMode: document.getElementById('progressMode').checked
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(library));
+  }
+
+  function loadScript(id) {
+    currentScriptId = id;
+    const script = library.scripts[id];
+    document.getElementById('scriptTitle').value = script.title;
+    editorEl.innerHTML = script.content;
+    textEl.innerHTML = script.content;
+    updateSelectUI();
+  }
+
+  function updateSelectUI() {
+    const select = document.getElementById('scriptSelect');
+    select.innerHTML = '';
+    for (const [id, script] of Object.entries(library.scripts)) {
+      const opt = document.createElement('option');
+      opt.value = id;
+      opt.textContent = script.title || 'Untitled';
+      if (id === currentScriptId) opt.selected = true;
+      select.appendChild(opt);
+    }
+  }
+
+  document.getElementById('scriptSelect').addEventListener('change', (e) => {
+    saveLibrary(); loadScript(e.target.value); resetPrompter();
+  });
+  
+  document.getElementById('newScriptBtn').addEventListener('click', () => {
+    vibrate();
+    const newId = 'script_' + Date.now();
+    library.scripts[newId] = { title: 'New Script', content: 'Start typing here...' };
+    saveLibrary(); loadScript(newId); resetPrompter();
+  });
+
+  document.getElementById('delScriptBtn').addEventListener('click', () => {
+    vibrate();
+    if (Object.keys(library.scripts).length <= 1) return alert('Cannot delete your last script.');
+    delete library.scripts[currentScriptId];
+    loadScript(Object.keys(library.scripts)[0]);
+    saveLibrary();
+  });
+
+  // Sync Content
+  editorEl.addEventListener('input', () => { textEl.innerHTML = editorEl.innerHTML; saveLibrary(); });
+  document.getElementById('scriptTitle').addEventListener('input', () => { updateSelectUI(); saveLibrary(); });
+
+  // On-screen editing sync
+  textEl.addEventListener('input', () => { editorEl.innerHTML = textEl.innerHTML; saveLibrary(); });
+  textEl.addEventListener('focus', () => {
+    if (document.getElementById('mirrorMode').checked) root.style.setProperty('--mirror-x', '1'); // Unmirror to edit
+  });
+  textEl.addEventListener('blur', () => {
+    if (document.getElementById('mirrorMode').checked) root.style.setProperty('--mirror-x', '-1');
+  });
+
+  // --- UI Interactions & Haptics ---
+  menuFab.addEventListener('click', () => {
+    vibrate(); controls.classList.toggle('open');
+  });
+
+  const styleControls = [
+    { id: 'fontSize', cssVar: '--font-size', suffix: 'px' },
+    { id: 'lineHeight', cssVar: '--line-height', suffix: '' },
+    { id: 'margin', cssVar: '--margin-width', suffix: '%' },
+    { id: 'textColor', cssVar: '--text-color', suffix: '' },
+    { id: 'bgColor', cssVar: '--bg-color', suffix: '' }
+  ];
+
+  // Initialize UI from Settings
+  function initSettings() {
+    updateSelectUI();
+    loadScript(currentScriptId);
+    const s = library.settings;
+    
+    document.getElementById('speed').value = s.speed; document.getElementById('speedVal').innerText = s.speed.toFixed(2);
+    document.getElementById('fontSize').value = s.fontSize; document.getElementById('fontSizeVal').innerText = s.fontSize + 'px';
+    document.getElementById('lineHeight').value = s.lineHeight; document.getElementById('lineHeightVal').innerText = s.lineHeight;
+    document.getElementById('margin').value = s.margin; document.getElementById('marginVal').innerText = s.margin + '%';
+    document.getElementById('textColor').value = s.textColor;
+    document.getElementById('bgColor').value = s.bgColor;
+    document.getElementById('mirrorMode').checked = s.mirrorMode;
+    document.getElementById('showGuide').checked = s.showGuide;
+    document.getElementById('focusMode').checked = s.focusMode;
+    document.getElementById('progressMode').checked = s.progressMode;
+
+    styleControls.forEach(ctrl => root.style.setProperty(ctrl.cssVar, s[ctrl.id] + ctrl.suffix));
+    root.style.setProperty('--mirror-x', s.mirrorMode ? '-1' : '1');
+    document.getElementById('reading-guide').style.display = s.showGuide ? 'block' : 'none';
+    document.getElementById('text-wrapper').classList.toggle('focus-mode', s.focusMode);
+    document.getElementById('progress-bar-container').style.display = s.progressMode ? 'block' : 'none';
+    document.getElementById('eta-display').style.display = s.progressMode ? 'block' : 'none';
+  }
+
+  styleControls.forEach(ctrl => {
+    document.getElementById(ctrl.id).addEventListener('input', (e) => {
+      vibrate();
+      root.style.setProperty(ctrl.cssVar, e.target.value + ctrl.suffix);
+      if (document.getElementById(ctrl.id + 'Val')) document.getElementById(ctrl.id + 'Val').innerText = e.target.value + ctrl.suffix;
+      saveLibrary(); calculateMaxScroll(); updateETAColor();
+    });
+  });
+
+  ['mirrorMode', 'showGuide', 'focusMode', 'progressMode'].forEach(id => {
+    document.getElementById(id).addEventListener('change', (e) => {
+      vibrate();
+      if (id === 'mirrorMode') root.style.setProperty('--mirror-x', e.target.checked ? '-1' : '1');
+      if (id === 'showGuide') document.getElementById('reading-guide').style.display = e.target.checked ? 'block' : 'none';
+      if (id === 'focusMode') document.getElementById('text-wrapper').classList.toggle('focus-mode', e.target.checked);
+      if (id === 'progressMode') {
+        document.getElementById('progress-bar-container').style.display = e.target.checked ? 'block' : 'none';
+        document.getElementById('eta-display').style.display = e.target.checked ? 'block' : 'none';
+        updateETAColor();
+      }
+      saveLibrary();
+    });
+  });
+
+  let mediaRecorder, audioRecorder;
+  let recordedChunks = [], audioChunks = [];
+  const webcamBg = document.getElementById('webcam-bg');
+
+  document.getElementById('webcamMode').addEventListener('change', async (e) => {
+    vibrate();
+    document.getElementById('webcamUI').style.display = e.target.checked ? 'block' : 'none';
+    webcamBg.style.display = e.target.checked ? 'block' : 'none';
+    
+    if (e.target.checked) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        webcamBg.srcObject = stream;
+        updateETAColor(); // Update ETA contrast for video bg
+      } catch (err) { alert("Camera access denied."); e.target.checked = false; }
+    } else {
+      if (webcamBg.srcObject) webcamBg.srcObject.getTracks().forEach(t => t.stop());
+      webcamBg.srcObject = null;
+      updateETAColor();
+    }
+  });
+
+  document.getElementById('recordBtn')?.addEventListener('click', () => {
+    vibrate();
+    const btn = document.getElementById('recordBtn');
+    if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+      recordedChunks = [];
+      const stream = webcamBg.srcObject;
+      if (!stream) return alert("Enable webcam first.");
+      
+      const mime = ['video/mp4', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+      mediaRecorder = new MediaRecorder(stream, { mimeType: mime ? mime : undefined });
+      
+      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordedChunks, { type: mime || 'video/mp4' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = `Teleprompter_${Date.now()}.mp4`; a.click();
+      };
+      mediaRecorder.start();
+      btn.classList.replace('md-btn-error', 'md-btn-secondary');
+      document.getElementById('recordIcon').innerText = 'stop';
+      document.getElementById('recordText').innerText = 'Stop Video';
+    } else {
+      mediaRecorder.stop();
+      btn.classList.replace('md-btn-secondary', 'md-btn-error');
+      document.getElementById('recordIcon').innerText = 'fiber_manual_record';
+      document.getElementById('recordText').innerText = 'Record Video';
+    }
+  });
+
+  document.getElementById('audioMode').addEventListener('change', (e) => {
+    vibrate(); document.getElementById('audioUI').style.display = e.target.checked ? 'block' : 'none';
+  });
+
+  document.getElementById('audioRecordBtn')?.addEventListener('click', async () => {
+    vibrate();
+    const btn = document.getElementById('audioRecordBtn');
+    if (!audioRecorder || audioRecorder.state === 'inactive') {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = ['audio/mpeg', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t)) || '';
+        audioRecorder = new MediaRecorder(stream, { mimeType: mime ? mime : undefined });
+        audioChunks = [];
+        
+        audioRecorder.ondataavailable = e => { if (e.data.size > 0) audioChunks.push(e.data); };
+        audioRecorder.onstop = () => {
+          const blob = new Blob(audioChunks, { type: mime || 'audio/mp3' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = `Audio_${Date.now()}.mp3`; a.click();
+          stream.getTracks().forEach(t => t.stop());
+        };
+        audioRecorder.start();
+        btn.classList.replace('md-btn-error', 'md-btn-secondary');
+        document.getElementById('audioRecordIcon').innerText = 'stop';
+        document.getElementById('audioRecordText').innerText = 'Stop Audio';
+      } catch (err) { alert("Mic access denied."); }
+    } else {
+      audioRecorder.stop();
+      btn.classList.replace('md-btn-secondary', 'md-btn-error');
+      document.getElementById('audioRecordIcon').innerText = 'mic';
+      document.getElementById('audioRecordText').innerText = 'Record Audio';
+    }
+  });
+
+  function calculateMaxScroll() {
+    // Add padding to ensure the last line clears the middle of the screen
+    maxScroll = Math.max(0, textEl.scrollHeight - (window.innerHeight * 0.45));
+  }
+
+  function getLuminance(hex) {
+    let r = parseInt(hex.slice(1,3), 16) / 255;
+    let g = parseInt(hex.slice(3,5), 16) / 255;
+    let b = parseInt(hex.slice(5,7), 16) / 255;
+    return 0.299*r + 0.587*g + 0.114*b;
+  }
+
+  function updateETAColor() {
+    const eta = document.getElementById('eta-display');
+    if (document.getElementById('webcamMode').checked) {
+      eta.style.color = '#FFD700';
+      eta.style.textShadow = '2px 2px 4px rgba(0,0,0,0.8)';
+    } else {
+      const lum = getLuminance(document.getElementById('bgColor').value);
+      eta.style.color = lum > 0.5 ? '#000000' : '#FFD700';
+      eta.style.textShadow = lum > 0.5 ? 'none' : '2px 2px 4px rgba(0,0,0,0.5)';
+    }
+  }
+
+  let speedVal = parseFloat(document.getElementById('speed').value);
+  document.getElementById('speed').addEventListener('input', (e) => {
+    speedVal = parseFloat(e.target.value);
+    document.getElementById('speedVal').innerText = speedVal.toFixed(2);
+    saveLibrary();
+  });
+
+  const playBtn = document.getElementById('playBtn');
+  const pauseBtn = document.getElementById('pauseBtn');
+
+  function togglePlay(forcePlay) {
+    calculateMaxScroll();
+    if (forcePlay !== undefined) isPlaying = forcePlay;
+    else isPlaying = !isPlaying;
+
+    if (isPlaying) {
+      vibrate(15);
+      if (scrollPos >= maxScroll) scrollPos = 0; // Rewind if at end
+      playBtn.classList.add('active'); pauseBtn.classList.remove('active');
+      controls.classList.remove('open'); // Auto-close drawer
+      lastTime = performance.now();
+      animationFrameId = requestAnimationFrame(scrollText);
+    } else {
+      vibrate([10, 20, 10]);
+      pauseBtn.classList.add('active'); playBtn.classList.remove('active');
+      cancelAnimationFrame(animationFrameId);
+    }
+  }
+
+  playBtn.addEventListener('click', () => togglePlay(true));
+  pauseBtn.addEventListener('click', () => togglePlay(false));
+  
+  function resetPrompter() {
+    vibrate(20);
+    togglePlay(false);
+    scrollPos = 0;
+    root.style.setProperty('--scroll-y', '0px');
+    updateProgress();
+  }
+  document.getElementById('resetBtn').addEventListener('click', resetPrompter);
+
+  // Manual Screen Interaction
+  prompterContainer.addEventListener('click', (e) => {
+    if (e.target.closest('#menuFab') || e.target.closest('#reading-guide')) return;
+    // Don't toggle if clicking inside the text to edit
+    if (document.activeElement === textEl) return;
+    togglePlay();
+  });
+
+  // Manual Wheel/Touch Drag Overrides
+  prompterContainer.addEventListener('wheel', (e) => {
+    scrollPos = Math.max(0, Math.min(scrollPos + e.deltaY, maxScroll));
+    root.style.setProperty('--scroll-y', `-${scrollPos}px`);
+    updateProgress();
+  });
+
+  let touchStartY = 0;
+  prompterContainer.addEventListener('touchstart', e => { touchStartY = e.touches[0].clientY; }, {passive: true});
+  prompterContainer.addEventListener('touchmove', e => {
+    const dy = touchStartY - e.touches[0].clientY;
+    touchStartY = e.touches[0].clientY;
+    scrollPos = Math.max(0, Math.min(scrollPos + dy, maxScroll));
+    root.style.setProperty('--scroll-y', `-${scrollPos}px`);
+    updateProgress();
+  }, {passive: true});
+
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement === textEl || document.activeElement === editorEl || document.activeElement.tagName === 'INPUT') return;
+    if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+    if (e.code === 'ArrowUp' || e.code === 'PageUp') { scrollPos = Math.max(0, scrollPos - 50); updateProgress(); }
+    if (e.code === 'ArrowDown' || e.code === 'PageDown') { scrollPos = Math.min(maxScroll, scrollPos + 50); updateProgress(); }
+  });
+
+  // Animation Loop
+  let lastTime = 0;
+  function updateProgress() {
+    root.style.setProperty('--scroll-y', `-${scrollPos}px`);
+    if (document.getElementById('progressMode').checked && maxScroll > 0) {
+      const pct = (scrollPos / maxScroll) * 100;
+      document.getElementById('progress-bar').style.width = `${Math.min(100, pct)}%`;
+      
+      // Calculate ETA based on remaining pixels and speed (lines/sec converted to pixels/sec)
+      const fontSize = parseInt(document.getElementById('fontSize').value);
+      const lineHeight = parseFloat(document.getElementById('lineHeight').value);
+      const pxPerSec = speedVal * (fontSize * lineHeight);
+      
+      const remainingPx = maxScroll - scrollPos;
+      const remainingSecs = Math.max(0, remainingPx / pxPerSec);
+      
+      const m = Math.floor(remainingSecs / 60).toString().padStart(2, '0');
+      const s = Math.floor(remainingSecs % 60).toString().padStart(2, '0');
+      document.getElementById('eta-display').innerText = `${m}:${s}`;
+    }
+  }
+
+  function scrollText(time) {
+    if (!isPlaying) return;
+    const dt = (time - lastTime) / 1000;
+    lastTime = time;
+
+    // Convert speed (lines/sec) to px/sec
+    const fontSize = parseInt(document.getElementById('fontSize').value);
+    const lineHeight = parseFloat(document.getElementById('lineHeight').value);
+    const pxPerSec = speedVal * (fontSize * lineHeight);
+
+    scrollPos += pxPerSec * dt;
+    
+    if (scrollPos >= maxScroll) {
+      scrollPos = maxScroll;
+      togglePlay(false); // Auto-stop at end
+    }
+    
+    updateProgress();
+    animationFrameId = requestAnimationFrame(scrollText);
+  }
+
+  // Voice Tracking Placeholder (Beta implementation)
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (SpeechRecognition) {
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    
+    document.getElementById('voiceTracking').addEventListener('change', (e) => {
+      vibrate();
+      if (e.target.checked) {
+        try { recognition.start(); } catch(err){}
+        // In a full production app, this would match transcript text to script position.
+        // For now, it gently advances scroll on continuous speech detection.
+        recognition.onresult = (event) => {
+          if (!isPlaying && document.getElementById('voiceTracking').checked) {
+             scrollPos = Math.min(maxScroll, scrollPos + 2);
+             updateProgress();
+          }
+        };
+      } else {
+        recognition.stop();
+      }
+    });
+  }
+
+  // Init
+  initSettings();
+  setTimeout(calculateMaxScroll, 500); // Give DOM time to render text
+  window.addEventListener('resize', calculateMaxScroll);
+
+</script>
+</body>
+</html>
